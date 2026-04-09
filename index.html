@@ -1,0 +1,563 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hologram Maker & Simulator</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: #050505;
+            color: white;
+            font-family: 'Pretendard', sans-serif;
+            overflow: hidden;
+            display: flex;
+            height: 100vh;
+        }
+
+        #canvas-container {
+            flex: 1;
+            position: relative;
+            background: radial-gradient(circle at center, #111 0%, #000 100%);
+            cursor: grab;
+        }
+        
+        #canvas-container:active {
+            cursor: grabbing;
+        }
+
+        .controls {
+            width: 300px;
+            background: rgba(20, 20, 20, 0.95);
+            padding: 20px;
+            overflow-y: auto;
+            border-left: 1px solid rgba(255, 255, 255, 0.1);
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+            z-index: 10;
+        }
+
+        h2 { font-size: 1.1rem; margin: 0; color: #00f2fe; border-bottom: 1px solid #333; padding-bottom: 10px; }
+        h3 { font-size: 0.85rem; margin: 10px 0 5px 0; color: #888; text-transform: uppercase; }
+
+        .control-group {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            background: rgba(255, 255, 255, 0.05);
+            padding: 12px;
+            border-radius: 8px;
+        }
+
+        .row { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+        label { font-size: 13px; flex: 1; }
+        
+        input[type="range"] { flex: 2; accent-color: #00f2fe; cursor: pointer; }
+        input[type="color"] { 
+            width: 40px; 
+            height: 25px; 
+            border: none; 
+            background: none; 
+            cursor: pointer;
+        }
+
+        select, button {
+            background: #2a2a2a;
+            border: 1px solid #444;
+            color: white;
+            padding: 8px;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 13px;
+            transition: 0.2s;
+        }
+
+        button:hover { border-color: #00f2fe; background: #333; }
+        button.active { background: #ffd700; color: #000; border-color: #ffd700; font-weight: bold; }
+
+        /* Modal Styles */
+        .modal {
+            display: none;
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 90%;
+            max-width: 500px;
+            background: #1a1a1a;
+            padding: 25px;
+            border-radius: 20px;
+            border: 2px solid #00f2fe;
+            box-shadow: 0 0 50px rgba(0, 242, 254, 0.4);
+            z-index: 1000;
+            color: #eee;
+        }
+
+        .modal h2 { margin-bottom: 15px; color: #00f2fe; border: none; font-size: 1.4rem; text-align: center; }
+        .modal p { font-size: 14px; line-height: 1.6; color: #ddd; margin-bottom: 12px; word-break: keep-all; }
+        
+        .diagram-container {
+            background: #000;
+            border-radius: 12px;
+            margin: 15px 0;
+            padding: 10px;
+            display: flex;
+            justify-content: center;
+            border: 1px solid #333;
+        }
+
+        .close-btn {
+            margin-top: 15px;
+            width: 100%;
+            padding: 12px;
+            background: #00f2fe;
+            border: none;
+            color: #000;
+            border-radius: 10px;
+            cursor: pointer;
+            font-weight: bold;
+            font-size: 15px;
+        }
+
+        #top-buttons {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            display: flex;
+            gap: 10px;
+            z-index: 20;
+        }
+        .top-btn {
+            background: rgba(0, 242, 254, 0.2);
+            backdrop-filter: blur(8px);
+            border: 1px solid #00f2fe;
+            color: #00f2fe;
+            padding: 10px 18px;
+            border-radius: 20px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: 0.3s;
+        }
+
+        #maker-btn-main {
+            position: absolute;
+            bottom: 20px;
+            right: 320px;
+            background: #ff4757;
+            color: white;
+            padding: 12px 20px;
+            border-radius: 30px;
+            font-weight: bold;
+            box-shadow: 0 4px 15px rgba(255, 71, 87, 0.4);
+            border: none;
+            z-index: 20;
+            cursor: pointer;
+        }
+
+        strong { color: #00f2fe; }
+    </style>
+</head>
+<body>
+
+    <div id="canvas-container">
+        <div id="top-buttons">
+            <button class="top-btn" id="theory-btn">💡 홀로그램 원리 보러가기</button>
+        </div>
+        <button id="maker-btn-main">🛠️ 장치 만들기 가이드</button>
+    </div>
+
+    <div class="controls">
+        <h2>Hologram Simulator</h2>
+        
+        <div class="control-group">
+            <div class="row">
+                <label>빛의 경로 표시</label>
+                <button id="toggleLightPath">경로 숨김</button>
+            </div>
+        </div>
+
+        <h3>캐릭터 커스텀</h3>
+        <div class="control-group">
+            <div class="row">
+                <label>캐릭터 선택</label>
+                <select id="charSelect">
+                    <option value="astronaut">🚀 우주비행사</option>
+                    <option value="rocket">🛰️ 로켓</option>
+                    <option value="ghost">👻 유령</option>
+                </select>
+            </div>
+            <div class="row">
+                <label>캐릭터 색상</label>
+                <input type="color" id="charColor" value="#00f2fe">
+            </div>
+        </div>
+
+        <h3>피라미드 제어</h3>
+        <div class="control-group">
+            <div class="row">
+                <label>기울기 각도</label>
+                <input type="range" id="angleRange" min="30" max="60" value="45">
+                <span style="font-size:12px; min-width:30px;" id="angleVal">45°</span>
+            </div>
+        </div>
+
+        <h3>관찰 시점 조절</h3>
+        <div class="control-group">
+            <div class="row">
+                <label>시점 높이</label>
+                <input type="range" id="camHeight" min="-10" max="25" value="10">
+            </div>
+            <div class="row">
+                <label>관찰 거리</label>
+                <input type="range" id="camDist" min="15" max="60" value="35">
+            </div>
+        </div>
+    </div>
+
+    <!-- Principle Modal -->
+    <div id="theory-modal" class="modal">
+        <h2>💡 홀로그램은 어떻게 보일까?</h2>
+        <div class="diagram-container">
+            <svg width="240" height="160" viewBox="0 0 240 160">
+                <rect x="20" y="130" width="200" height="10" rx="2" fill="#333" />
+                <rect x="100" y="132" width="40" height="3" fill="#00f2fe" opacity="0.8">
+                    <animate attributeName="opacity" values="0.4;1;0.4" dur="2s" repeatCount="indefinite" />
+                </rect>
+                <line x1="120" y1="130" x2="180" y2="60" stroke="#88ccff" stroke-width="3" stroke-dasharray="4" />
+                <circle cx="40" cy="50" r="8" fill="none" stroke="white" stroke-width="2" />
+                <circle cx="42" cy="50" r="3" fill="white" />
+                <path d="M120 130 L150 95 L40 55" fill="none" stroke="#ffd700" stroke-width="2" stroke-dasharray="4">
+                    <animate attributeName="stroke-dashoffset" from="20" to="0" dur="1s" repeatCount="indefinite" />
+                </path>
+                <circle cx="180" cy="50" r="10" fill="#00f2fe" opacity="0.3">
+                    <animate attributeName="opacity" values="0.1;0.5;0.1" dur="2s" repeatCount="indefinite" />
+                </circle>
+                <text x="160" y="40" fill="#00f2fe" font-size="10" font-weight="bold">허상(홀로그램)</text>
+                <text x="50" y="150" fill="#888" font-size="9">스마트폰 화면</text>
+            </svg>
+        </div>
+        <p>1. <strong>반사:</strong> 바닥(스마트폰)의 그림이 투명한 플라스틱 판에 <strong>거울처럼</strong> 반사되어 우리 눈으로 들어옵니다.</p>
+        <p>2. <strong>착각:</strong> 우리 뇌는 빛이 꺾이지 않고 <strong>'직진'</strong>해서 왔다고 믿기 때문에, 판 너머 허공에 물체가 있다고 착각하게 돼요.</p>
+        <p>3. <strong>입체감:</strong> 4개의 면에 서로 다른 방향의 그림을 띄우면 어느 방향에서 봐도 입체적인 홀로그램처럼 보인답니다!</p>
+        <button class="close-btn" onclick="document.getElementById('theory-modal').style.display='none'">와! 신기해요</button>
+    </div>
+
+    <!-- Guide Modal -->
+    <div id="guide-modal" class="modal">
+        <h2>🛠️ 직접 만들기 도전!</h2>
+        <p>투명한 OHP 필름이나 페트병 조각으로 만들 수 있어요.</p>
+        <ol style="font-size: 14px; padding-left: 20px;">
+            <li>사다리꼴 4개를 자릅니다 (윗변 1cm, 아랫변 6cm, 높이 3.5cm).</li>
+            <li>네 면을 테이프로 붙여 피라미드 모양을 만듭니다.</li>
+            <li>유튜브에서 <strong>'홀로그램 4방향 영상'</strong>을 검색해 폰 위에 올리면 완성!</li>
+        </ol>
+        <button class="close-btn" style="background: #ff4757; color: white;" onclick="document.getElementById('guide-modal').style.display='none'">닫기</button>
+    </div>
+
+    <script>
+        let scene, camera, renderer, objects = [], pyramid, lightPaths = [];
+        let isPathVisible = false;
+
+        let isDragging = false;
+        let theta = Math.PI / 4; 
+        let phi = Math.PI / 6;   
+        let radius = 35;         
+
+        function createIllustrationTexture(type, color = "#00f2fe") {
+            const canvas = document.createElement('canvas');
+            canvas.width = 512; canvas.height = 512;
+            const ctx = canvas.getContext('2d');
+            ctx.clearRect(0, 0, 512, 512);
+            
+            ctx.shadowBlur = 40; 
+            ctx.shadowColor = color;
+            ctx.fillStyle = color;
+
+            if (type === 'astronaut') {
+                ctx.beginPath(); ctx.arc(256, 200, 80, 0, Math.PI * 2); ctx.fill();
+                ctx.fillRect(176, 280, 160, 150); 
+                ctx.fillStyle = "#111"; 
+                ctx.shadowBlur = 0;
+                ctx.fillRect(200, 170, 112, 60);
+            } else if (type === 'rocket') {
+                ctx.beginPath(); ctx.moveTo(256, 50); ctx.lineTo(320, 150); ctx.lineTo(192, 150); ctx.fill();
+                ctx.fillRect(192, 150, 128, 250); 
+                ctx.fillStyle = "#ff4757";
+                ctx.fillRect(170, 350, 40, 80); ctx.fillRect(302, 350, 40, 80);
+            } else {
+                ctx.beginPath(); ctx.arc(256, 200, 120, Math.PI, 0); ctx.lineTo(376, 450); ctx.lineTo(316, 400); ctx.lineTo(256, 450); ctx.lineTo(196, 400); ctx.lineTo(136, 450); ctx.fill();
+                ctx.fillStyle = "#111"; 
+                ctx.shadowBlur = 0;
+                ctx.beginPath(); ctx.arc(200, 200, 15, 0, Math.PI*2); ctx.arc(312, 200, 15, 0, Math.PI*2); ctx.fill();
+            }
+            return new THREE.CanvasTexture(canvas);
+        }
+
+        function init() {
+            const container = document.getElementById('canvas-container');
+            scene = new THREE.Scene();
+            camera = new THREE.PerspectiveCamera(45, container.clientWidth / container.clientHeight, 0.1, 1000);
+            
+            renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+            renderer.setSize(container.clientWidth, container.clientHeight);
+            renderer.setClearColor(0x000000, 0);
+            container.appendChild(renderer.domElement);
+
+            const ambientLight = new THREE.AmbientLight(0xffffff, 1.5);
+            scene.add(ambientLight);
+
+            createHologramObjects('astronaut', '#00f2fe');
+            createPyramid();
+            
+            updateCameraPosition();
+            setupMouseEvents(container);
+            animate();
+        }
+
+        function setupMouseEvents(container) {
+            container.addEventListener('mousedown', () => { isDragging = true; });
+            window.addEventListener('mouseup', () => { isDragging = false; });
+
+            window.addEventListener('mousemove', (e) => {
+                if (!isDragging) return;
+                theta -= e.movementX * 0.005;
+                phi += e.movementY * 0.005;
+                const limit = Math.PI / 2 - 0.05; 
+                phi = Math.max(-limit, Math.min(limit, phi));
+                updateCameraPosition();
+                updateHologramVisibility();
+                if (isPathVisible) updateLightPaths();
+            });
+
+            let lastTouchX = 0, lastTouchY = 0;
+            container.addEventListener('touchstart', (e) => {
+                isDragging = true;
+                lastTouchX = e.touches[0].clientX;
+                lastTouchY = e.touches[0].clientY;
+            }, { passive: true });
+
+            window.addEventListener('touchmove', (e) => {
+                if (!isDragging) return;
+                const deltaX = e.touches[0].clientX - lastTouchX;
+                const deltaY = e.touches[0].clientY - lastTouchY;
+                theta -= deltaX * 0.005;
+                phi += deltaY * 0.005;
+                const limit = Math.PI / 2 - 0.05;
+                phi = Math.max(-limit, Math.min(limit, phi));
+                updateCameraPosition();
+                updateHologramVisibility();
+                if (isPathVisible) updateLightPaths();
+                lastTouchX = e.touches[0].clientX;
+                lastTouchY = e.touches[0].clientY;
+            }, { passive: true });
+
+            window.addEventListener('touchend', () => isDragging = false);
+        }
+
+        function createPyramid() {
+            if(pyramid) scene.remove(pyramid);
+            const geometry = new THREE.CylinderGeometry(6, 1, 5, 4, 1, true);
+            const material = new THREE.MeshPhongMaterial({
+                color: 0x88ccff, transparent: true, opacity: 0.15, side: THREE.DoubleSide, depthWrite: false 
+            });
+            pyramid = new THREE.Mesh(geometry, material);
+            pyramid.rotation.y = Math.PI / 4;
+            pyramid.position.y = 2.5; 
+            scene.add(pyramid);
+            
+            const edges = new THREE.EdgesGeometry(geometry);
+            const line = new THREE.LineSegments(edges, new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.3 }));
+            pyramid.add(line);
+        }
+
+        function createHologramObjects(type, color) {
+            objects.forEach(obj => scene.remove(obj));
+            objects = [];
+            const texture = createIllustrationTexture(type, color);
+            const dist = 7.5;
+            const layout = [
+                { x: 0, z: -dist, rot: 0 }, { x: 0, z: dist, rot: Math.PI },
+                { x: -dist, z: 0, rot: Math.PI/2 }, { x: dist, z: 0, rot: -Math.PI/2 }
+            ];
+
+            layout.forEach(pos => {
+                const mesh = new THREE.Mesh(
+                    new THREE.PlaneGeometry(4, 4), 
+                    new THREE.MeshBasicMaterial({ map: texture, transparent: true, side: THREE.DoubleSide })
+                );
+                mesh.position.set(pos.x, 0.01, pos.z);
+                mesh.rotation.x = -Math.PI / 2;
+                mesh.rotation.z = pos.rot;
+                scene.add(mesh);
+                objects.push(mesh);
+            });
+
+            const ghost = new THREE.Mesh(new THREE.PlaneGeometry(3.5, 3.5), new THREE.MeshBasicMaterial({ 
+                map: texture, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, depthTest: false 
+            }));
+            ghost.position.y = 2.5; 
+            ghost.name = "ghost_result";
+            scene.add(ghost);
+            objects.push(ghost);
+            
+            updateHologramVisibility();
+        }
+
+        function updateHologramVisibility() {
+            const ghost = scene.getObjectByName("ghost_result");
+            if (!ghost) return;
+
+            let visibility = 1.0;
+            const angleDeg = (phi * 180) / Math.PI;
+            
+            if (angleDeg > 10) {
+                visibility = 1.0 - Math.min(1.0, (angleDeg - 10) / 65);
+            } else if (angleDeg < -10) {
+                visibility = 1.0 - Math.min(1.0, (Math.abs(angleDeg) - 10) / 40);
+            }
+
+            ghost.material.opacity = 0.8 * visibility;
+        }
+
+        function updateHologramAppearance() {
+            const angle = parseFloat(document.getElementById('angleRange').value);
+            const ghost = scene.getObjectByName("ghost_result");
+            if (!ghost) return;
+
+            const verticalOffset = (angle - 45) * 0.02;
+            ghost.position.y = 2.5 + verticalOffset;
+            const distortion = 1 - Math.abs(angle - 45) * 0.005;
+            ghost.scale.set(1, distortion, 1);
+            
+            const s = 1 + (angle - 45) / 45;
+            pyramid.scale.set(s, 1, s);
+            
+            updateHologramVisibility();
+            if (isPathVisible) updateLightPaths();
+        }
+
+        function updateLightPaths() {
+            lightPaths.forEach(p => scene.remove(p));
+            lightPaths = [];
+            if (!isPathVisible) return;
+
+            const mat = new THREE.LineDashedMaterial({ 
+                color: 0xffd700, 
+                dashSize: 0.5, 
+                gapSize: 0.3, 
+                transparent: true, 
+                opacity: 0.8,
+                depthWrite: false
+            });
+            
+            const angle = parseFloat(document.getElementById('angleRange').value);
+            const s = 1 + (angle - 45) / 45;
+            const intersectDist = 3.5 * s;
+            const sourceDist = 7.5;
+
+            const sourcePoints = [
+                new THREE.Vector3(0, 0, -sourceDist),
+                new THREE.Vector3(0, 0, sourceDist),
+                new THREE.Vector3(-sourceDist, 0, 0),
+                new THREE.Vector3(sourceDist, 0, 0)
+            ];
+
+            const reflectPoints = [
+                new THREE.Vector3(0, 2.5, -intersectDist),
+                new THREE.Vector3(0, 2.5, intersectDist),
+                new THREE.Vector3(-intersectDist, 2.5, 0),
+                new THREE.Vector3(intersectDist, 2.5, 0)
+            ];
+
+            sourcePoints.forEach((start, idx) => {
+                const reflect = reflectPoints[idx];
+                const end = camera.position.clone();
+                const geometry = new THREE.BufferGeometry().setFromPoints([start, reflect, end]);
+                const line = new THREE.Line(geometry, mat.clone());
+                line.computeLineDistances();
+                scene.add(line);
+                lightPaths.push(line);
+            });
+        }
+
+        function updateCameraPosition() {
+            camera.position.x = radius * Math.cos(phi) * Math.sin(theta);
+            camera.position.y = radius * Math.sin(phi);
+            camera.position.z = radius * Math.cos(phi) * Math.cos(theta);
+            camera.lookAt(0, 2.5, 0);
+
+            document.getElementById('camHeight').value = camera.position.y;
+            document.getElementById('camDist').value = radius;
+        }
+
+        function onSliderChange() {
+            const h = parseFloat(document.getElementById('camHeight').value);
+            radius = parseFloat(document.getElementById('camDist').value);
+            phi = Math.asin(Math.max(-0.99, Math.min(0.99, h / radius)));
+            updateCameraPosition();
+            updateHologramVisibility();
+            if (isPathVisible) updateLightPaths();
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+            const ghost = scene.getObjectByName("ghost_result");
+            if (ghost) {
+                ghost.quaternion.copy(camera.quaternion);
+            }
+            if (isPathVisible && isDragging) {
+                updateLightPaths();
+            }
+            renderer.render(scene, camera);
+        }
+
+        document.getElementById('theory-btn').addEventListener('click', () => {
+            document.getElementById('theory-modal').style.display = 'block';
+        });
+
+        document.getElementById('maker-btn-main').addEventListener('click', () => {
+            document.getElementById('guide-modal').style.display = 'block';
+        });
+
+        document.getElementById('toggleLightPath').addEventListener('click', function() {
+            isPathVisible = !isPathVisible;
+            this.textContent = isPathVisible ? '경로 표시중' : '경로 숨김';
+            this.classList.toggle('active');
+            updateLightPaths();
+        });
+
+        function onCharUpdate() {
+            const charType = document.getElementById('charSelect').value;
+            const charColor = document.getElementById('charColor').value;
+            createHologramObjects(charType, charColor);
+            updateHologramAppearance();
+        }
+
+        document.getElementById('charSelect').addEventListener('change', onCharUpdate);
+        document.getElementById('charColor').addEventListener('input', onCharUpdate);
+        
+        document.getElementById('angleRange').addEventListener('input', (e) => {
+            document.getElementById('angleVal').textContent = e.target.value + "°";
+            updateHologramAppearance();
+        });
+
+        document.getElementById('camHeight').addEventListener('input', onSliderChange);
+        document.getElementById('camDist').addEventListener('input', onSliderChange);
+
+        window.addEventListener('resize', () => {
+            const container = document.getElementById('canvas-container');
+            camera.aspect = container.clientWidth / container.clientHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(container.clientWidth, container.clientHeight);
+        });
+
+        window.onload = () => {
+            init();
+            updateHologramAppearance();
+        };
+    </script>
+</body>
+</html>
